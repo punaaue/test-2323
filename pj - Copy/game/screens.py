@@ -39,6 +39,7 @@ class GameApp(BattleMixin):
         self.active_buffs = {}; self.state = "menu"; self.anim_frame = 0
         self.stage_page = 0; self.bp_selected_char = None; self.max_stage_cleared = 0
         self.gacha_results = []; self.gacha_mode = "normal"
+        self.notif_msg = ""; self.notif_timer = 0
         self._try_load()
         self.canvas.bind("<Button-1>", self.on_click); self.canvas.bind("<Motion>", self.on_motion)
         self.root.bind("<F11>", lambda e: self.toggle_fullscreen())
@@ -75,9 +76,12 @@ class GameApp(BattleMixin):
             if getattr(self, "b_flash", None): self.b_flash = None
             self.draw_battle()
             
-        if getattr(self, "notif_timer", 0) > 0:
+        # Notification Logic (Global)
+        self.canvas.delete("notif")
+        if self.notif_timer > 0:
             self.notif_timer -= 1
-            if self.notif_timer <= 0: self.notif_msg = None
+            # Minimalist Notification (Subtle text at the bottom)
+            self.canvas.create_text(WIDTH//2, HEIGHT-30, text=self.notif_msg, fill=GREEN, font=("Segoe UI", 10, "bold"), tags="notif")
             
         self.root.after(50, self.animate)
 
@@ -136,7 +140,7 @@ class GameApp(BattleMixin):
 
     def draw_hub(self):
         self.clear(); c=self.canvas
-        # Premium Background
+        # Premium Background with Grid
         c.create_rectangle(0,0,WIDTH,HEIGHT,fill="#0a0a20",outline="")
         for i in range(12): 
             c.create_line(0, i*50, WIDTH, i*50, fill="#16163a", width=1)
@@ -145,30 +149,35 @@ class GameApp(BattleMixin):
         # Top Header Bar
         c.create_rectangle(0,0,WIDTH,60,fill="#161b22",outline="#30363d")
         c.create_text(70,30,text="⚔️ Gacha Quest",fill=WHITE,font=("Segoe UI",18,"bold"),anchor="w")
-        self.add_btn(20, 15, 30, 30, "🏆", GOLD, font_size=12, command=self.goto_achievements)
         self.add_btn(WIDTH-40, 15, 30, 30, "⛶", "#444", font_size=14, command=self.toggle_fullscreen)
         c.create_text(WIDTH-60,30,text=f"💰 {self.gold}  🎟️ {self.backpack.get('skip_ticket', 0)}",fill=GOLD,font=("Segoe UI",14),anchor="e")
         
-        c.create_text(WIDTH//2,110,text="MAIN MENU",fill=WHITE,font=("Segoe UI",26,"bold"))
-        c.create_text(WIDTH//2,142,text=f"Party: {len(self.party)}/{self.get_max_party_size()} • Collection: {len(self.owned_chars)} • Stage: {self.max_stage_cleared}",fill="#888",font=("Segoe UI",11))
-        bw=220; bx=WIDTH//2-110
-        self.add_btn(bx, 175, bw, 52, "🎰 GACHA", PURPLE, font_size=14, command=self.goto_gacha)
-        self.add_btn(bx, 235, bw, 52, "⚔️ STAGES", ACCENT2, font_size=14, command=self.goto_stages)
-        self.add_btn(bx, 295, bw, 52, "👥 PARTY", GREEN, font_size=14, command=self.goto_party)
-        self.add_btn(bx, 355, bw, 52, "🎒 BACKPACK", ORANGE, font_size=14, command=self.goto_backpack)
-        self.add_btn(bx, 415, bw, 52, "🆙 ASCEND", GOLD, font_size=14, command=self.goto_ascension)
+        # Dashboard Panel
+        c.create_rectangle(WIDTH//2-225, 95, WIDTH//2+225, 520, fill="#161b22", outline="#30363d", width=2)
+        c.create_text(WIDTH//2, 130, text="COMMAND CENTER", fill=WHITE, font=("Segoe UI", 20, "bold"))
+        c.create_text(WIDTH//2, 158, text=f"Stage: {self.max_stage_cleared} • Party: {len(self.party)} • Collection: {len(self.owned_chars)}", fill="#888", font=("Segoe UI", 10))
+
+        # Grid Buttons (2 Columns)
+        bx1 = WIDTH//2 - 200; bx2 = WIDTH//2 + 5; bw = 195; bh = 65
+        # Row 1: Battle Actions
+        self.add_btn(bx1, 190, bw, bh, "⚔️ STAGES", "#1a237e", font_size=13, command=self.goto_stages)
+        self.add_btn(bx2, 190, bw, bh, "🎰 GACHA", "#4a148c", font_size=13, command=self.goto_gacha)
+        # Row 2: Management
+        self.add_btn(bx1, 270, bw, bh, "👥 PARTY", "#1b5e20", font_size=13, command=self.goto_party)
+        self.add_btn(bx2, 270, bw, bh, "🎒 BACKPACK", "#e65100", font_size=13, command=self.goto_backpack)
+        # Row 3: Growth & Save
+        self.add_btn(bx1, 350, bw, bh, "🆙 ASCEND", "#f57f17", font_size=13, command=self.goto_ascension)
+        self.add_btn(bx2, 350, bw, bh, "💾 SAVE", "#1565c0", font_size=13, command=self._save_notify)
+
+        # Footer Actions
+        self.add_btn(WIDTH//2-100, 445, 200, 40, "↩ BACK TO TITLE", "#444", font_size=11, command=self.back_menu)
         
-        # Save & Reset moved to bottom-left
-        self.add_btn(20,HEIGHT-95,120,38,"💾 SAVE",BLUE,font_size=11,command=self._save_notify)
-        self.add_btn(20,HEIGHT-50,120,38,"🔄 RESET",RED,font_size=11,command=self.do_reset)
-        
-        self.add_btn(bx,485,bw,38,"← Title",GRAY,font_size=10,command=self.back_menu)
+        # discreet Reset at bottom-right
+        self.add_btn(WIDTH-100, HEIGHT-35, 80, 22, "Reset Data", "#331111", font_size=8, command=self.do_reset)
 
     def _save_notify(self):
         self.do_save()
-        self.canvas.create_rectangle(WIDTH//2-100, HEIGHT-120, WIDTH//2+100, HEIGHT-80, fill="#1a1a2e", outline=GREEN, width=2)
-        self.canvas.create_text(WIDTH//2, HEIGHT-100, text="💾 Progress Saved!", fill=GREEN, font=("Segoe UI", 10, "bold"))
-        self.root.after(1500, self.draw_hub)
+        self.notif_msg = "💾 Progress Saved Successfully!"; self.notif_timer = 60 # 3 seconds at 20fps
 
     # ── GACHA ──
     def goto_gacha(self): self.state="gacha"; self.gacha_results=[]; self.gacha_mode="normal"; self.draw_gacha()
@@ -352,16 +361,16 @@ class GameApp(BattleMixin):
         from game.constants import add_exp
         gained = add_exp(ch, total_exp)
         self.do_save(); self.draw_backpack()
-        msg=f"+{total_exp} EXP"
+        msg=f"✨ +{total_exp} EXP"
         if gained>0: msg+=f" — LEVEL UP! (+{gained})"
-        self.canvas.create_text(WIDTH//2,HEIGHT-80,text=msg,fill=GOLD,font=("Segoe UI",14,"bold"))
+        self.notif_msg = msg; self.notif_timer = 60
 
     def use_buff(self,key):
         if self.bp_selected_char is None or self.backpack.get(key,0)<=0: return
         ch=self.owned_chars[self.bp_selected_char]; cid=id(ch)
         if cid not in self.active_buffs: self.active_buffs[cid]=[]
         self.active_buffs[cid].append(key); self.backpack[key]-=1; self.do_save(); self.draw_backpack()
-        self.canvas.create_text(WIDTH//2,HEIGHT-80,text="Buff applied for next fight!",fill=CYAN,font=("Segoe UI",13,"bold"))
+        self.notif_msg = "🧪 Buff Applied for Next Battle!"; self.notif_timer = 60
 
     def equip_armor(self, key):
         if self.bp_selected_char is None or self.backpack.get(key,0)<=0: return
@@ -374,8 +383,7 @@ class GameApp(BattleMixin):
             from game.constants import update_char_stats, ITEMS
             update_char_stats(ch)
             self.do_save(); self.draw_backpack()
-            val = int(ITEMS[key]["value"] * 100)
-            self.canvas.create_text(WIDTH//2,HEIGHT-80,text=f"{ITEMS[key]['name']} Equipped! +{val}% Stats",fill=GOLD,font=("Segoe UI",14, "bold"))
+            self.notif_msg = f"⚔️ {ITEMS[key]['name']} Equipped!"; self.notif_timer = 60
 
     def unequip_armor(self, idx):
         ch = self.owned_chars[idx]
@@ -400,9 +408,6 @@ class GameApp(BattleMixin):
         self.add_btn(WIDTH-40, 15, 30, 30, "⛶", "#444", font_size=14, command=self.toggle_fullscreen)
         c.create_text(WIDTH-60,30,text=f"Page {self.stage_page+1}  🎟️ {self.backpack.get('skip_ticket', 0)}",fill="#aaa",font=("Segoe UI",12),anchor="e")
         
-        if getattr(self, "notif_msg", None):
-            c.create_rectangle(WIDTH//2-250, HEIGHT-110, WIDTH//2+250, HEIGHT-60, fill="#1a1a2e", outline=GOLD, width=2)
-            c.create_text(WIDTH//2, HEIGHT-85, text=self.notif_msg, fill=GOLD, font=("Segoe UI", 11, "bold"), width=480)
         if not self.party:
             c.create_text(WIDTH//2,HEIGHT//2,text="Add characters to party first!",fill=RED,font=("Segoe UI",16))
             self.add_btn(WIDTH//2-80,HEIGHT//2+40,160,38,"← Back",GRAY,font_size=11,command=self.goto_hub); return
@@ -448,7 +453,7 @@ class GameApp(BattleMixin):
         for k in loot:
             if ITEMS[k]["type"]=="gold": self.gold += ITEMS[k]["value"]
             else: self.backpack[k] = self.backpack.get(k, 0) + 1
-        self.do_save(); self.draw_backpack()
+        self.do_save(); self.draw_stages()
         
         loot_str = ", ".join([f"{count}x {ITEMS[k]['icon']}" for k, count in loot_counts.items()])
         self.notif_msg = f"Skipped Stage {idx+1}! +{reward}g" + (f" and Loot: {loot_str}" if loot_str else "")
