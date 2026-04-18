@@ -51,6 +51,8 @@ class GameApp(BattleMixin):
             self.gold = data.get("gold", 500)
             self.backpack = data.get("backpack", {"exp_potion_1": 3})
             self.max_stage_cleared = data.get("max_stage_cleared", 0)
+            self.owned_chars = data.get("owned_chars", [])
+            self.shards = data.get("shards", {})
             party_indices = data.get("party_indices", [])
             self.party = [self.owned_chars[i] for i in party_indices if i < len(self.owned_chars)]
 
